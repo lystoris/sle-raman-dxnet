@@ -5,7 +5,32 @@ type: software
 authors:
   - family-names: Xu
     given-names: Jiabao
-  - name: "and co-authors"
+  - family-names: Hou
+    given-names: Yuke
+  - family-names: Zhu
+    given-names: Huaqun
+  - family-names: Wang
+    given-names: Xinmiao
+  - family-names: Cheng
+    given-names: Yongjing
+  - family-names: Zhang
+    given-names: Xiaoying
+  - family-names: Shi
+    given-names: Lianjie
+  - family-names: Liu
+    given-names: Yanying
+  - family-names: Bai
+    given-names: Mingxin
+  - family-names: Chen
+    given-names: Yangchun
+  - family-names: Deng
+    given-names: Chaoqiong
+  - family-names: Liu
+    given-names: Guangxing
+  - family-names: Cao
+    given-names: Lulu
+  - family-names: Li
+    given-names: Zhanguo
 version: 1.0.0
 date-released: 2026-07-07
 license: MIT
