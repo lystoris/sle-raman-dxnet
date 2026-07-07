@@ -64,9 +64,11 @@ print(f"Optuna: {optuna.__version__}")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CONFIG = {
-    'file_path': os.path.join(SCRIPT_DIR, '..', 'PBMCNet',
-                              'Results_PBMCNet_prediction',
-                              'dataPBMC_celltype_predicted.csv'),
+    # DXNET_DATA overrides the data source (e.g. the figshare directory holding
+    # the two single-cell CSVs); defaults to the internal predicted-celltype file.
+    'file_path': os.environ.get('DXNET_DATA', os.path.join(
+        SCRIPT_DIR, '..', 'PBMCNet', 'Results_PBMCNet_prediction',
+        'dataPBMC_celltype_predicted.csv')),
     'cohort_col': 'Cohort',
     'discovery_label': 'Discovery',
     'validation_label': 'Validation',
@@ -166,11 +168,8 @@ def load_public_data(disc_csv, val_csv):
     return pd.concat(frames, ignore_index=True)
 
 
-def load_data(file_path, target_col):
-    """Load CSV -> Discovery / Validation DataFrames + encoders.
-
-    Supports target_col = 'Group1', 'Group2', or 'SLE5'.
-    SLE5 filters out HC rows and uses Group2 as the 5-class target.
+def _resolve_dataframe(file_path):
+    """Return the raw merged DataFrame from any accepted data source.
 
     file_path may be:
       - a path to the internal merged predicted-celltype CSV, or
@@ -179,13 +178,22 @@ def load_data(file_path, target_col):
       - a (discovery_csv, validation_csv) tuple.
     """
     if isinstance(file_path, (tuple, list)):
-        df = load_public_data(file_path[0], file_path[1])
-    elif os.path.isdir(file_path):
-        df = load_public_data(
+        return load_public_data(file_path[0], file_path[1])
+    if os.path.isdir(file_path):
+        return load_public_data(
             os.path.join(file_path, 'SLE_Raman_singlecell_Discovery.csv'),
             os.path.join(file_path, 'SLE_Raman_singlecell_Validation.csv'))
-    else:
-        df = pd.read_csv(file_path)
+    return pd.read_csv(file_path)
+
+
+def load_data(file_path, target_col):
+    """Load CSV -> Discovery / Validation DataFrames + encoders.
+
+    Supports target_col = 'Group1', 'Group2', or 'SLE5'.
+    SLE5 filters out HC rows and uses Group2 as the 5-class target.
+    file_path accepts any source understood by _resolve_dataframe.
+    """
+    df = _resolve_dataframe(file_path)
 
     # SLE5: exclude HC, use Group2 as target (5 SLE subtypes only)
     if target_col == 'SLE5':
@@ -1081,13 +1089,17 @@ def ensemble_train_one_seed(seed, hp, median_epoch,
 
 def ensemble_predict_one_seed(model_path, hp,
                               X_disc, ct_disc, X_val, ct_val,
-                              n_classes, include_ct):
+                              n_classes, n_celltypes, include_ct):
     """Load a saved seed model and return the same outputs as training."""
-    from tensorflow.keras.models import load_model
     Xd_w = segment_spectrum_batch(X_disc, hp['w_len'], hp['dw'])
     Xv_w = segment_spectrum_batch(X_val,  hp['w_len'], hp['dw'])
-    model = load_model(model_path, compile=False,
-                       custom_objects={'_EntropyReg': _EntropyReg})
+    n_windows = len(Xd_w)
+    # Rebuild the graph from code and load weights, rather than deserialising
+    # the saved graph: the architecture contains a Lambda layer whose output
+    # shape Keras 3 cannot infer on full-model reload. build_dxnet uses the
+    # same layer names, so weight loading and layer lookups below still work.
+    model = build_dxnet(hp, n_windows, n_classes, n_celltypes, include_ct)
+    model.load_weights(model_path)
     disc_in = Xd_w + ([ct_disc] if include_ct else [])
     val_in  = Xv_w + ([ct_val]  if include_ct else [])
     wn_names = sorted([l.name for l in model.layers
@@ -1506,7 +1518,8 @@ def run_ensemble_from_weights(weights_dir, data_source, target_col,
     all_val_probas, all_disc_probas, all_win_attn, all_wn_attn = [], [], [], []
     for p in model_paths:
         vp, wa, wn_a, dp = ensemble_predict_one_seed(
-            p, best_hp, X_disc_s, ct_disc, X_val_s, ct_val, n_classes, include_ct)
+            p, best_hp, X_disc_s, ct_disc, X_val_s, ct_val,
+            n_classes, n_celltypes, include_ct)
         all_val_probas.append(vp); all_disc_probas.append(dp)
         all_win_attn.append(wa);  all_wn_attn.append(wn_a)
 
@@ -1613,7 +1626,7 @@ def per_subtype_binary_roc(patient_proba, patient_labels, patient_pids,
 
     if data_csv_path is None:
         data_csv_path = CONFIG['file_path']
-    df = pd.read_csv(data_csv_path)
+    df = _resolve_dataframe(data_csv_path)
     pid_to_g2 = df.drop_duplicates('RamanID').set_index('RamanID')['Group2'].to_dict()
     patient_g2 = np.array([pid_to_g2.get(str(pid), 'Unknown') for pid in patient_pids])
 

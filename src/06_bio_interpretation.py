@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 
 from sle_dxnet_core import (
-    CONFIG, _ensure_dir, _save_fig, _save_df,
+    CONFIG, _ensure_dir, _save_fig, _save_df, _resolve_dataframe,
     RAMAN_START, RAMAN_STEP, RAMAN_BANDS,
     SUBTYPE_COLORS, CELLTYPE_COLORS,
 )
@@ -47,7 +47,7 @@ def celltype_attention_analysis(attn_npz_path, data_csv_path,
     pids = data['pids']
 
     # Load original data for cell type info
-    df = pd.read_csv(data_csv_path)
+    df = _resolve_dataframe(data_csv_path)
     # Get validation cells in same order
     df_val = df[df['Cohort'] == 'Validation'].reset_index(drop=True)
 

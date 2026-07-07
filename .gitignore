@@ -1,10 +1,11 @@
 # Never commit large data, weights, or generated results
 data/*.csv
-weights/*.keras
-weights/*.joblib
-weights/*.json
+weights/*/
+weights_bundle/
 repro_out/
 Results_*/
+*.log
+src/_regen.py
 __pycache__/
 *.pyc
 .DS_Store
