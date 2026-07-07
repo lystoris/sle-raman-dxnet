@@ -1,6 +1,9 @@
 # Never commit large data, weights, or generated results
 data/*.csv
 weights/*/
+weights/*.keras
+weights/*.joblib
+weights/*.json
 weights_bundle/
 repro_out/
 Results_*/

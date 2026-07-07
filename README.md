@@ -44,7 +44,8 @@ python reproduce.py --data data/ --weights weights/ --out repro_out/
 ```
 
 This loads the shipped ensemble weights and regenerates the headline
-metrics without retraining. Expected output:
+metrics without retraining. Expected metrics (full breakdown in
+`docs/EXPECTED_RESULTS.md`):
 
 | Task  | Metric              | Expected | Status |
 |-------|---------------------|----------|--------|
@@ -66,6 +67,9 @@ To retrain both tasks from scratch instead of using the shipped weights:
 ```bash
 cd src && ./run_all.sh
 ```
+
+Place the two figshare CSVs in `data/` first (or `export DXNET_DATA=/path/to/data`);
+`run_all.sh` reads `data/` by default.
 
 This runs the complete pipeline (hyperparameter search, cross-validation,
 5-seed ensemble training, ROC analysis, biological interpretation, and

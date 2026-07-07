@@ -16,6 +16,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# Data source: default to the repo's data/ dir (put the two figshare CSVs there);
+# override by exporting DXNET_DATA to a directory or the internal merged CSV.
+export DXNET_DATA="${DXNET_DATA:-$(cd "$(dirname "$0")/../data" && pwd)}"
+
 OUTDIR="Results_Paper_$(date +%Y%m%d_%H%M%S)"
 SEEDS="42 123 456 789 2024"
 

@@ -221,7 +221,7 @@ def load_data(file_path, target_col):
     df_disc = df[df[cc] == CONFIG['discovery_label']].reset_index(drop=True)
     df_val  = df[df[cc] == CONFIG['validation_label']].reset_index(drop=True)
 
-    print(f"Target: {target_col} -> {actual_target} — {list(le_group.classes_)}")
+    print(f"Target: {target_col} -> {actual_target} - {list(le_group.classes_)}")
     print(f"Discovery: {df_disc['RamanID'].nunique()} patients, "
           f"{len(df_disc)} cells")
     print(f"Validation: {df_val['RamanID'].nunique()} patients, "
