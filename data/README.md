@@ -1,7 +1,7 @@
 # Data
 
 Download the two single-cell Raman CSVs from the figshare record
-[FIGSHARE_DATA_DOI] and place them here:
+https://doi.org/10.6084/m9.figshare.32925173 and place them here:
 
 - SLE_Raman_singlecell_Discovery.csv
 - SLE_Raman_singlecell_Validation.csv

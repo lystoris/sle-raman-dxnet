@@ -1,7 +1,7 @@
 # Weights
 
 Download the trained 5-seed ensemble weights from the figshare models record
-[FIGSHARE_MODELS_DOI] and unpack so this folder contains one subdirectory per
+https://doi.org/10.6084/m9.figshare.32925230 and unpack so this folder contains one subdirectory per
 task, each laid out as:
 
 ```

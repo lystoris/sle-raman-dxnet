@@ -29,10 +29,10 @@ Neither the raw data nor the trained weights are committed to this
 repository. Download them separately:
 
 - Data: single-cell Raman CSVs from the figshare data record
-  [FIGSHARE_DATA_DOI]. See `data/README.md` for the expected filenames and
+  https://doi.org/10.6084/m9.figshare.32925173. See `data/README.md` for the expected filenames and
   column layout.
 - Weights: the trained 5-seed ensemble bundle from the figshare models
-  record [FIGSHARE_MODELS_DOI]. See `weights/README.md` for the expected
+  record https://doi.org/10.6084/m9.figshare.32925230. See `weights/README.md` for the expected
   folder layout.
 
 ## Quickstart: fast reproduction path
