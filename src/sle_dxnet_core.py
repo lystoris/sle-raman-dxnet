@@ -148,13 +148,44 @@ def segment_spectrum_batch(spectra, w=60, dw=10):
             for i in range(0, spectra.shape[1] - w + 1, dw)]
 
 
+def load_public_data(disc_csv, val_csv):
+    """Assemble the internal-contract DataFrame from the two figshare CSVs.
+
+    Public files carry columns: PatientID, Group1, Group2, CellType, <spectra>.
+    Internal pipeline expects: Cohort, Batch, RamanID (+ Group1/Group2/CellType).
+    """
+    frames = []
+    for path, cohort in [(disc_csv, CONFIG['discovery_label']),
+                         (val_csv,  CONFIG['validation_label'])]:
+        d = pd.read_csv(path)
+        d = d.rename(columns={'PatientID': 'RamanID'})
+        d['Cohort'] = cohort
+        if 'Batch' not in d.columns:
+            d['Batch'] = 'NA'
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
 def load_data(file_path, target_col):
     """Load CSV -> Discovery / Validation DataFrames + encoders.
 
     Supports target_col = 'Group1', 'Group2', or 'SLE5'.
     SLE5 filters out HC rows and uses Group2 as the 5-class target.
+
+    file_path may be:
+      - a path to the internal merged predicted-celltype CSV, or
+      - a directory holding the two figshare CSVs
+        (SLE_Raman_singlecell_Discovery.csv / _Validation.csv), or
+      - a (discovery_csv, validation_csv) tuple.
     """
-    df = pd.read_csv(file_path)
+    if isinstance(file_path, (tuple, list)):
+        df = load_public_data(file_path[0], file_path[1])
+    elif os.path.isdir(file_path):
+        df = load_public_data(
+            os.path.join(file_path, 'SLE_Raman_singlecell_Discovery.csv'),
+            os.path.join(file_path, 'SLE_Raman_singlecell_Validation.csv'))
+    else:
+        df = pd.read_csv(file_path)
 
     # SLE5: exclude HC, use Group2 as target (5 SLE subtypes only)
     if target_col == 'SLE5':
