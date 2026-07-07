@@ -1019,7 +1019,8 @@ def run_one_setting(target_col, include_ct, parent_outdir):
 def ensemble_train_one_seed(seed, hp, median_epoch,
                             X_disc, y_disc, ct_disc,
                             X_val, ct_val,
-                            n_classes, n_celltypes, include_ct):
+                            n_classes, n_celltypes, include_ct,
+                            save_dir=None, tag=None):
     """Train v1 model with a specific seed; return probas + attention maps."""
     set_all_seeds(seed)
     print(f"\n  [seed={seed}] training model ({median_epoch} epochs)...")
@@ -1066,10 +1067,44 @@ def ensemble_train_one_seed(seed, hp, median_epoch,
 
     disc_probas = model.predict(disc_in, verbose=0)
 
+    if save_dir is not None:
+        _ensure_dir(save_dir)
+        model.save(os.path.join(save_dir, f'model_seed{seed}_{tag}.keras'))
+        print(f"  [seed={seed}] saved weights")
+
     del model, extract_model
     tf.keras.backend.clear_session()
     gc.collect()
 
+    return val_probas, win_attn, wn_attn, disc_probas
+
+
+def ensemble_predict_one_seed(model_path, hp,
+                              X_disc, ct_disc, X_val, ct_val,
+                              n_classes, include_ct):
+    """Load a saved seed model and return the same outputs as training."""
+    from tensorflow.keras.models import load_model
+    Xd_w = segment_spectrum_batch(X_disc, hp['w_len'], hp['dw'])
+    Xv_w = segment_spectrum_batch(X_val,  hp['w_len'], hp['dw'])
+    model = load_model(model_path, compile=False,
+                       custom_objects={'_EntropyReg': _EntropyReg})
+    disc_in = Xd_w + ([ct_disc] if include_ct else [])
+    val_in  = Xv_w + ([ct_val]  if include_ct else [])
+    wn_names = sorted([l.name for l in model.layers
+                       if l.name.startswith('wn_attn_')])
+    win_layer = model.get_layer('window_attn')
+    extra_outputs = [model.get_layer(n).output for n in wn_names]
+    extra_outputs.append(win_layer.output)
+    extract_model = Model(inputs=model.inputs,
+                          outputs=[model.output] + extra_outputs)
+    val_results = extract_model.predict(val_in, verbose=0)
+    val_probas = val_results[0]
+    wn_attn    = np.stack(val_results[1:-1], axis=1)
+    win_attn   = val_results[-1].squeeze(-1)
+    disc_probas = model.predict(disc_in, verbose=0)
+    del model, extract_model
+    tf.keras.backend.clear_session()
+    gc.collect()
     return val_probas, win_attn, wn_attn, disc_probas
 
 
@@ -1350,12 +1385,14 @@ def run_ensemble_setting(from_dir, target_col, include_ct, seeds,
     all_val_probas, all_disc_probas = [], []
     all_win_attn, all_wn_attn = [], []
 
+    seed_dir = os.path.join(outdir, 'seed_models')
     for seed in seeds:
         val_p, wa, wn_a, disc_p = ensemble_train_one_seed(
             seed, best_hp, median_epoch,
             X_disc_s, y_disc, ct_disc,
             X_val_s, ct_val,
-            n_classes, n_celltypes, include_ct)
+            n_classes, n_celltypes, include_ct,
+            save_dir=seed_dir, tag=tag)
         all_val_probas.append(val_p)
         all_disc_probas.append(disc_p)
         all_win_attn.append(wa)
@@ -1429,6 +1466,66 @@ def run_ensemble_setting(from_dir, target_col, include_ct, seeds,
         le_group, outdir, tag)
     plot_ensemble_panel_D(stack_win, outdir, tag)
 
+    return metrics
+
+
+def run_ensemble_from_weights(weights_dir, data_source, target_col,
+                              include_ct, parent_outdir):
+    """Inference-only ensemble: load seed weights, aggregate, write artefacts
+    that 05/06/07 consume. Mirrors run_ensemble_setting's aggregate+save half."""
+    import glob
+    ct_tag = 'withCT' if include_ct else 'noCT'
+    tag = f'{target_col}_{ct_tag}'
+    outdir = os.path.join(parent_outdir, tag, 'ensemble')
+    _ensure_dir(outdir)
+
+    scaler = joblib.load(os.path.join(weights_dir, f'ensemble_scaler_{tag}.joblib'))
+    le_group = joblib.load(os.path.join(weights_dir, f'ensemble_le_{tag}.joblib'))
+    best_hp = joblib.load(os.path.join(weights_dir, f'ensemble_hp_{tag}.joblib'))
+    # copy artefacts forward so downstream loaders find them
+    for suff in ['scaler', 'le', 'hp']:
+        joblib.dump({'scaler': scaler, 'le': le_group, 'hp': best_hp}[suff],
+                    os.path.join(outdir, f'ensemble_{suff}_{tag}.joblib'))
+
+    df_disc, df_val, raman_cols, le2, le_cell = load_data(data_source, target_col)
+    n_classes   = len(le_group.classes_)
+    n_celltypes = len(le_cell.classes_)
+    X_disc_s = scaler.transform(df_disc[raman_cols].values)
+    X_val_s  = scaler.transform(df_val[raman_cols].values)
+    y_disc = df_disc['Group_enc'].values; pid_disc = df_disc['RamanID'].values
+    y_val  = df_val['Group_enc'].values;  pid_val  = df_val['RamanID'].values
+    ct_disc = (to_categorical(df_disc['CT_enc'].values, n_celltypes) if include_ct else None)
+    ct_val  = (to_categorical(df_val['CT_enc'].values, n_celltypes) if include_ct else None)
+
+    model_paths = sorted(glob.glob(os.path.join(weights_dir, 'seed_models',
+                                                f'model_seed*_{tag}.keras')))
+    if not model_paths:
+        raise FileNotFoundError(f"no seed weights under {weights_dir}/seed_models for {tag}")
+    seeds = [int(os.path.basename(p).split('seed')[1].split('_')[0]) for p in model_paths]
+
+    all_val_probas, all_disc_probas, all_win_attn, all_wn_attn = [], [], [], []
+    for p in model_paths:
+        vp, wa, wn_a, dp = ensemble_predict_one_seed(
+            p, best_hp, X_disc_s, ct_disc, X_val_s, ct_val, n_classes, include_ct)
+        all_val_probas.append(vp); all_disc_probas.append(dp)
+        all_win_attn.append(wa);  all_wn_attn.append(wn_a)
+
+    (metrics, mean_val_prob, mean_win_attn, std_win_attn,
+     mean_wn_attn, stack_win, yh_p_v, yt_p_v,
+     yh_p_d, yt_p_d) = ensemble_aggregate(
+        all_val_probas, all_disc_probas, all_win_attn, all_wn_attn,
+        y_val, pid_val, y_disc, pid_disc, n_classes, le_group, outdir, tag)
+
+    with open(os.path.join(outdir, f'ensemble_metrics_{tag}.json'), 'w') as f:
+        json.dump(metrics, f, indent=2)
+    np.savez_compressed(
+        os.path.join(outdir, f'ensemble_attention_{tag}.npz'),
+        mean_win_attn=mean_win_attn, std_win_attn=std_win_attn,
+        mean_wn_attn=mean_wn_attn, stack_win=stack_win,
+        mean_val_prob=mean_val_prob, y_true=y_val, pids=pid_val,
+        seeds=np.array(seeds))
+    print(f"[from-weights] {tag}: pat_bal_acc={metrics['pat_bal_acc']:.3f} "
+          f"pat_acc={metrics['pat_accuracy']:.3f}")
     return metrics
 
 
