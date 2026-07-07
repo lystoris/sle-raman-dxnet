@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: "SLE-DxNet: single-cell Raman deep learning for systemic lupus erythematosus diagnosis and stratification"
+type: software
+authors:
+  - family-names: Xu
+    given-names: Jiabao
+  - name: "and co-authors"
+version: 1.0.0
+date-released: 2026-07-07
+license: MIT
+identifiers:
+  - type: doi
+    value: "[ZENODO_CODE_DOI]"
+    description: Archived source code release on Zenodo
