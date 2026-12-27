@@ -27,14 +27,10 @@ authors:
     given-names: Chaoqiong
   - family-names: Liu
     given-names: Guangxing
-  - family-names: Cao
-    given-names: Lulu
   - family-names: Li
     given-names: Zhanguo
+  - family-names: Cao
+    given-names: Lulu
 version: 1.0.0
 date-released: 2026-07-07
 license: MIT
-identifiers:
-  - type: doi
-    value: "[ZENODO_CODE_DOI]"
-    description: Archived source code release on Zenodo

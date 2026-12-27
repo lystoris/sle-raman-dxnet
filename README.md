@@ -88,4 +88,4 @@ cell-type attention panel are in `docs/EXPECTED_RESULTS.md`.
 This project is released under the MIT licence (see `LICENSE`).
 
 If you use this software, please cite it as described in `CITATION.cff`.
-The archived source code release DOI is `[ZENODO_CODE_DOI]`.
+Each release is archived on Zenodo.
